@@ -1,0 +1,8 @@
+.arbiter/
+promoted/
+arbiter.toml
+!examples/arbiter.toml
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.venv/

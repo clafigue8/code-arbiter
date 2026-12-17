@@ -1,0 +1,72 @@
+# arbiter.toml — configuración de code-arbiter
+# Todos los proveedores usan la API compatible con OpenAI (/v1/chat/completions):
+# llama.cpp server, LM Studio, Ollama, vLLM, OpenCode, OpenRouter, etc.
+# Las claves NUNCA van aquí: se leen de la variable de entorno indicada en api_key_env.
+
+[budget]
+monthly_usd = 5.0                 # tope mensual para lo que tiene coste por token
+ledger = ".arbiter/ledger.jsonl"  # registro de gasto (relativo a este archivo)
+
+[scoring]
+static_weight = 0.4        # peso de los checks deterministas
+review_weight = 0.6        # peso del revisor LLM
+promote_threshold = 7.0    # 0-10: por debajo, se escala al auditor
+tie_margin = 0.5           # si los 2 mejores están más cerca que esto, se escala
+max_code_chars = 60000     # código máximo enviado al LLM por candidato
+escalate_on_critical = true
+
+# ---------- Checks deterministas (coste 0) ----------
+# Se ejecutan dentro de una copia de cada candidato (+ --overlay si lo pasas).
+# required = true -> si falla, el candidato queda descalificado sin gastar tokens.
+[[checks]]
+name = "sintaxis"
+cmd = "python -m compileall -q ."
+weight = 1
+required = true
+
+[[checks]]
+name = "tests"
+cmd = "python -m pytest -q -x"
+weight = 3
+required = true
+timeout = 300
+
+# [[checks]]
+# name = "lint"
+# cmd = "ruff check ."
+# weight = 1
+
+# [[checks]]
+# name = "tipos"
+# cmd = "mypy --ignore-missing-imports ."
+# weight = 1
+
+# ---------- Proveedores ----------
+[providers.qwen_local]
+base_url = "http://localhost:8080/v1"   # llama-server / LM Studio / Ollama (http://localhost:11434/v1)
+model = "qwen"
+api_key_env = ""
+input_usd_per_mtok = 0
+output_usd_per_mtok = 0
+timeout = 900
+max_tokens = 4096
+
+[providers.opencode_go]
+base_url = "https://CAMBIA-ESTO/v1"     # endpoint OpenAI-compatible de tu plan
+model = "deepseek"                      # el id exacto que exponga tu plan
+api_key_env = "OPENCODE_API_KEY"
+input_usd_per_mtok = 0                  # suscripción plana -> 0 por token
+output_usd_per_mtok = 0
+
+[providers.auditor_pago]
+base_url = "https://openrouter.ai/api/v1"   # o el endpoint de tu modelo "superior"
+model = "CAMBIA-ESTO"
+api_key_env = "AUDITOR_API_KEY"
+input_usd_per_mtok = 0     # COMPLETA con el precio real: si no, el presupuesto no lo frena
+output_usd_per_mtok = 0
+max_tokens = 4096
+
+# ---------- Roles ----------
+[roles]
+reviewers = ["opencode_go"]   # uno o varios; si hay varios y no coinciden, se escala
+auditor = "auditor_pago"      # solo se llama cuando hace falta (ver [scoring])

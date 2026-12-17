@@ -1,0 +1,16 @@
+# Config del ejemplo: solo checks (coste 0). Agrega [providers]/[roles] para usar LLMs.
+[budget]
+monthly_usd = 0
+ledger = "../.arbiter/ledger.jsonl"
+
+[[checks]]
+name = "sintaxis"
+cmd = "python -m compileall -q ."
+weight = 1
+required = true
+
+[[checks]]
+name = "tests"
+cmd = "python -m pytest -q -p no:cacheprovider"
+weight = 3
+required = true
