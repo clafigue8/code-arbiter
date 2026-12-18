@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111418">
+<title>code-arbiter</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--fg:#14171c;--mut:#5d6673;--line:#dfe3e8;--acc:#2f6fed;--ok:#1c8a4a;--bad:#c4362c;--warn:#b7791f;--in:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#111418;--card:#1a1e24;--fg:#e8ebef;--mut:#98a1ad;--line:#2c323a;--acc:#5b8dff;--ok:#3fbf73;--bad:#ff6b5e;--warn:#e0a640;--in:#14181d}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 14px calc(0px) ;padding-top:max(10px,env(safe-area-inset-top))}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+h1{font-size:18px;margin:0}
+.chip{font-size:12px;color:var(--mut);border:1px solid var(--line);border-radius:99px;padding:3px 9px;white-space:nowrap}
+nav{display:flex;gap:4px;margin-top:8px}
+nav button{flex:1;background:none;border:0;border-bottom:2px solid transparent;color:var(--mut);padding:8px 0;font:inherit;font-weight:600}
+nav button.on{color:var(--fg);border-color:var(--acc)}
+main{max-width:760px;margin:0 auto;padding:12px 12px 90px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
+.card h2{font-size:15px;margin:0 0 8px}
+label{display:block;font-size:13px;color:var(--mut);margin:8px 0 4px}
+input,textarea,select{width:100%;font:inherit;color:var(--fg);background:var(--in);border:1px solid var(--line);border-radius:8px;padding:9px 10px}
+textarea{min-height:110px;font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical}
+textarea.task{font:inherit;min-height:90px}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{flex:1}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button{font:inherit;cursor:pointer}
+.btn{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:9px 12px;font-weight:600}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.sm{padding:5px 9px;font-size:13px}
+.btn.dan{color:var(--bad)}
+.btn:disabled{opacity:.5}
+.big{position:fixed;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));max-width:736px;margin:0 auto;padding:14px;font-size:17px;border-radius:12px;z-index:6;box-shadow:0 4px 18px rgba(0,0,0,.25)}
+.hint{font-size:13px;color:var(--mut);margin:6px 0 0}
+.log{font:12px/1.5 ui-monospace,monospace;color:var(--mut);white-space:pre-wrap;max-height:180px;overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}
+th{font-size:12px;color:var(--mut);font-weight:600}
+.dec{font-size:20px;font-weight:700;margin:0 0 4px}
+.PROMOTED{color:var(--ok)}.REJECTED{color:var(--bad)}.ESCALATION_NEEDED{color:var(--warn)}
+ul{margin:4px 0;padding-left:20px}
+li{margin:2px 0}
+.crit{color:var(--bad)}
+details{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
+summary{cursor:pointer;font-weight:600}
+pre{white-space:pre-wrap;word-break:break-word;font:12px/1.4 ui-monospace,monospace;background:var(--in);border:1px solid var(--line);border-radius:8px;padding:8px;max-height:300px;overflow:auto}
+.check{display:flex;align-items:center;gap:8px;margin:6px 0}
+.check input{width:auto}
+.hidden{display:none}
+.hist{display:flex;justify-content:space-between;gap:8px;align-items:center}
+</style>
+</head>
+<body>
+<header>
+  <div class="top"><h1>⚖️ code-arbiter</h1><span class="chip" id="budgetChip">$0 / $0</span></div>
+  <nav><button data-tab="eval" class="on">Evaluar</button><button data-tab="hist">Historial</button><button data-tab="cfg">Ajustes</button></nav>
+</header>
+
+<main>
+<!-- ============ EVALUAR ============ -->
+<section id="tab-eval">
+  <div class="card" id="setupWarn" hidden>
+    <h2>Primero configura un modelo</h2>
+    <p class="hint">Ve a <b>Ajustes</b>, pon la URL, el modelo y la clave de al menos un proveedor y elígelo como revisor.</p>
+  </div>
+  <div class="card">
+    <h2>Tarea</h2>
+    <textarea class="task" id="task" placeholder="¿Qué debía hacer el código? Requisitos, casos borde…"></textarea>
+  </div>
+  <div id="cands"></div>
+  <button class="btn" id="addCand" style="width:100%;margin-bottom:12px">+ Agregar candidato</button>
+  <div class="card">
+    <label for="auditMode">Auditor de pago</label>
+    <select id="auditMode">
+      <option value="auto">Automático (solo si hay dudas)</option>
+      <option value="always">Siempre</option>
+      <option value="never">Nunca</option>
+    </select>
+  </div>
+  <div class="card hidden" id="progress"><h2>Progreso</h2><div class="log" id="log"></div></div>
+  <div id="result"></div>
+  <button class="btn pri big" id="run">Evaluar</button>
+</section>
+
+<!-- ============ HISTORIAL ============ -->
+<section id="tab-hist" class="hidden">
+  <div id="histList"></div>
+</section>
+
+<!-- ============ AJUSTES ============ -->
+<section id="tab-cfg" class="hidden">
+  <div class="card">
+    <h2>Proveedores</h2>
+    <p class="hint">Cualquier API compatible con OpenAI (OpenRouter, OpenCode, DeepSeek, Groq…) o la API de Anthropic. Las claves se guardan <b>solo en este navegador</b>.</p>
+    <div id="provList"></div>
+    <button class="btn sm" id="addProv" style="margin-top:10px">+ Agregar proveedor</button>
+  </div>
+  <div class="card">
+    <h2>Roles</h2>
+    <label>Revisores (baratos)</label>
+    <div id="revChecks"></div>
+    <label for="auditorSel">Auditor (de pago, solo cuando hace falta)</label>
+    <select id="auditorSel"></select>
+  </div>
+  <div class="card">
+    <h2>Reglas</h2>
+    <div class="grid2">
+      <div><label>Umbral para promover (0-10)</label><input type="number" step="0.5" id="threshold"></div>
+      <div><label>Margen de empate</label><input type="number" step="0.1" id="tieMargin"></div>
+      <div><label>Presupuesto mensual (USD)</label><input type="number" step="0.5" id="budget"></div>
+      <div><label>Máx. caracteres por candidato</label><input type="number" step="1000" id="maxChars"></div>
+    </div>
+    <div class="check"><input type="checkbox" id="escCrit"><label for="escCrit" style="margin:0">Escalar si el revisor marca problemas críticos</label></div>
+  </div>
+  <div class="card">
+    <h2>Datos</h2>
+    <div class="row" style="flex-wrap:wrap">
+      <button class="btn sm" id="exportCfg">Exportar ajustes</button>
+      <button class="btn sm" id="importCfg">Importar ajustes</button>
+      <button class="btn sm dan" id="resetSpend">Reiniciar gasto</button>
+    </div>
+    <p class="hint">Exportar no incluye las claves.</p>
+  </div>
+</section>
+</main>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const LS = {get:(k,d)=>{try{const v=localStorage.getItem("arbiter."+k);return v?JSON.parse(v):d}catch{return d}}, set:(k,v)=>localStorage.setItem("arbiter."+k,JSON.stringify(v))};
+
+// ---------------- Estado ----------------
+const DEFAULT_CFG = {
+  providers: [
+    {id:"p1", name:"revisor", type:"openai", baseUrl:"https://openrouter.ai/api/v1", model:"", key:"", inPrice:0, outPrice:0, maxTokens:4096},
+    {id:"p2", name:"auditor", type:"anthropic", baseUrl:"https://api.anthropic.com/v1", model:"", key:"", inPrice:0, outPrice:0, maxTokens:4096},
+  ],
+  reviewers:["p1"], auditor:"p2",
+  threshold:7, tieMargin:0.5, budget:5, maxChars:60000, escCrit:true,
+};
+let cfg = Object.assign({}, DEFAULT_CFG, LS.get("cfg", {}));
+let ledger = LS.get("ledger", []);
+let history = LS.get("history", []);
+let draft = LS.get("draft", {task:"", cands:[{label:"qwen-local", code:""},{label:"deepseek", code:""}], auditMode:"auto"});
+
+const saveCfg = () => { LS.set("cfg", cfg); renderBudget(); renderEvalWarn(); };
+const saveDraft = () => LS.set("draft", draft);
+const month = () => new Date().toISOString().slice(0,7);
+const monthSpent = () => ledger.filter(e => e.ts.startsWith(month())).reduce((a,e)=>a+e.cost,0);
+const remaining = () => cfg.budget - monthSpent();
+const provById = id => cfg.providers.find(p => p.id === id);
+const cost = (p, pt, ct) => (pt*(+p.inPrice||0) + ct*(+p.outPrice||0)) / 1e6;
+
+function renderBudget(){ $("#budgetChip").textContent = `$${monthSpent().toFixed(4)} / $${(+cfg.budget).toFixed(2)} este mes`; }
+function renderEvalWarn(){ const ok = cfg.reviewers.some(id => { const p=provById(id); return p && p.model && p.baseUrl; }) || (provById(cfg.auditor)?.model); $("#setupWarn").hidden = !!ok; }
+
+// ---------------- Tabs ----------------
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x===b));
+  ["eval","hist","cfg"].forEach(t => $("#tab-"+t).classList.toggle("hidden", t!==b.dataset.tab));
+  $("#run").classList.toggle("hidden", b.dataset.tab!=="eval");
+  if (b.dataset.tab==="hist") renderHistory();
+  if (b.dataset.tab==="cfg") renderCfg();
+});
+
+// ---------------- Candidatos ----------------
+function renderCands(){
+  const box = $("#cands"); box.innerHTML = "";
+  draft.cands.forEach((c,i) => {
+    const d = document.createElement("div"); d.className="card";
+    d.innerHTML = `<div class="row" style="margin-bottom:6px"><input value="${esc(c.label)}" placeholder="Nombre (ej. qwen-local)" aria-label="Nombre del candidato">
+      <button class="btn sm" style="flex:0" title="Cargar archivos">📎</button>
+      <button class="btn sm dan" style="flex:0" title="Quitar">✕</button></div>
+      <textarea placeholder="Pega aquí el código del candidato ${i+1}">${esc(c.code)}</textarea>
+      <input type="file" multiple hidden>
+      <p class="hint">${c.code.length.toLocaleString()} caracteres</p>`;
+    const [lab, fileBtn, del] = d.querySelectorAll(".row > *");
+    const ta = d.querySelector("textarea"), file = d.querySelector("input[type=file]"), hint = d.querySelector(".hint");
+    lab.oninput = () => { c.label = lab.value; saveDraft(); };
+    ta.oninput = () => { c.code = ta.value; hint.textContent = c.code.length.toLocaleString()+" caracteres"; saveDraft(); };
+    del.onclick = () => { draft.cands.splice(i,1); saveDraft(); renderCands(); };
+    fileBtn.onclick = () => file.click();
+    file.onchange = async () => {
+      const parts = [];
+      for (const f of file.files) parts.push(`===== ${f.name} =====\n${await f.text()}\n`);
+      c.code = (c.code ? c.code+"\n" : "") + parts.join("");
+      saveDraft(); renderCands();
+    };
+    box.appendChild(d);
+  });
+}
+$("#addCand").onclick = () => { draft.cands.push({label:"candidato-"+(draft.cands.length+1), code:""}); saveDraft(); renderCands(); };
+$("#task").oninput = e => { draft.task = e.target.value; saveDraft(); };
+$("#auditMode").onchange = e => { draft.auditMode = e.target.value; saveDraft(); };
+
+// ---------------- Prompts (iguales a la CLI) ----------------
+const CRITERIA = {
+  correctness:"¿Hace lo que pide la tarea? Bugs, casos borde, errores lógicos.",
+  task_fit:"¿Cumple TODOS los requisitos de la tarea sin inventar alcance?",
+  architecture:"Separación de responsabilidades, acoplamiento, encaje en un proyecto que va a crecer.",
+  maintainability:"Legibilidad, nombres, duplicación, facilidad de cambio.",
+  security:"Entradas no validadas, inyección, secretos, manejo de errores peligroso.",
+};
+const NAMES = {correctness:"corrección", task_fit:"ajuste a la tarea", architecture:"arquitectura", maintainability:"mantenibilidad", security:"seguridad"};
+const REVIEWER_SYSTEM = `Eres un revisor de código senior y estricto. Evalúas UN candidato contra una tarea.
+No reescribas el código. No puedes ejecutarlo: razona como si lo hicieras, buscando casos que fallen.
+Responde SOLO con un objeto JSON, sin texto adicional, con esta forma:
+{
+  "scores": {"correctness": 0-10, "task_fit": 0-10, "architecture": 0-10, "maintainability": 0-10, "security": 0-10},
+  "critical_issues": ["problemas que impiden aceptar el código (vacío si no hay)"],
+  "issues": ["problemas menores"],
+  "summary": "2-3 frases"
+}
+Criterios:
+` + Object.entries(CRITERIA).map(([k,v])=>`- ${k}: ${v}`).join("\n");
+const AUDITOR_SYSTEM = `Eres el auditor final (arquitecto / project manager técnico). Varios candidatos generados por
+modelos distintos intentan resolver la misma tarea. Ya tienes la evaluación de un revisor más barato, que puede equivocarse.
+Tu trabajo: decidir cuál promover, o ninguno. Piensa en el proyecto a largo plazo.
+Responde SOLO con un objeto JSON:
+{
+  "winner": "<nombre del candidato o null si ninguno es aceptable>",
+  "confidence": 0-10,
+  "scores": {"<nombre>": 0-10},
+  "reasoning": "por qué",
+  "required_fixes": ["cambios necesarios antes de usar el ganador"],
+  "reviewer_disagreements": ["dónde el revisor barato se equivocó, si aplica"]
+}`;
+
+// ---------------- LLM ----------------
+async function chat(p, system, user){
+  const base = p.baseUrl.replace(/\/+$/,"");
+  let url, headers = {"Content-Type":"application/json"}, body;
+  if (p.type === "anthropic"){
+    url = base + "/messages";
+    headers["x-api-key"] = p.key; headers["anthropic-version"] = "2023-06-01";
+    headers["anthropic-dangerous-direct-browser-access"] = "true";
+    body = {model:p.model, max_tokens:+p.maxTokens||4096, system, messages:[{role:"user", content:user}]};
+  } else {
+    url = base + "/chat/completions";
+    if (p.key) headers["Authorization"] = "Bearer " + p.key;
+    body = {model:p.model, max_tokens:+p.maxTokens||4096, temperature:0.1, messages:[{role:"system",content:system},{role:"user",content:user}]};
+  }
+  let res;
+  try { res = await fetch(url, {method:"POST", headers, body:JSON.stringify(body)}); }
+  catch(e){ throw new Error(`${p.name}: no se pudo conectar a ${url}. Puede ser una URL mal escrita, falta de internet, o que ese proveedor no permita llamadas desde el navegador (CORS).`); }
+  const raw = await res.text();
+  if (!res.ok) throw new Error(`${p.name}: HTTP ${res.status}: ${raw.slice(0,300)}`);
+  let j; try { j = JSON.parse(raw); } catch { throw new Error(`${p.name}: respuesta no es JSON`); }
+  let text, pt, ct;
+  if (p.type === "anthropic"){
+    text = (j.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("");
+    pt = j.usage?.input_tokens; ct = j.usage?.output_tokens;
+  } else {
+    text = j.choices?.[0]?.message?.content ?? "";
+    pt = j.usage?.prompt_tokens; ct = j.usage?.completion_tokens;
+  }
+  pt = pt || Math.ceil((system+user).length/4); ct = ct || Math.ceil(text.length/4);
+  return {text, pt, ct, cost: cost(p, pt, ct)};
+}
+
+function extractJSON(text){
+  text = text.replace(/<think>[\s\S]*?<\/think>/g, "");
+  const fence = text.match(/```(?:json)?\s*(\{[\s\S]*?\})\s*```/);
+  if (fence) { try { return JSON.parse(fence[1]); } catch {} }
+  for (let s = text.indexOf("{"); s !== -1; s = text.indexOf("{", s+1)){
+    let depth=0, inStr=false, escp=false;
+    for (let i=s; i<text.length; i++){
+      const ch = text[i];
+      if (inStr){ if (escp) escp=false; else if (ch==="\\") escp=true; else if (ch==='"') inStr=false; }
+      else if (ch==='"') inStr=true;
+      else if (ch==="{") depth++;
+      else if (ch==="}" && --depth===0){ try { return JSON.parse(text.slice(s,i+1)); } catch { break; } }
+    }
+  }
+  throw new Error("el modelo no devolvió JSON válido");
+}
+const clamp = x => Math.max(0, Math.min(10, +x || 0));
+function reviewScore(scores){
+  const ks = Object.keys(CRITERIA).filter(k => k in scores); if (!ks.length) return null;
+  let w=0, s=0; ks.forEach(k => { const wk = k==="correctness"?2:1; w+=wk; s+=scores[k]*wk; });
+  return Math.round(s/w*100)/100;
+}
+const mean = a => a.reduce((x,y)=>x+y,0)/a.length;
+
+// ---------------- Pipeline ----------------
+const log = m => { const l=$("#log"); l.textContent += m+"\n"; l.scrollTop = l.scrollHeight; };
+function record(p, role, cand, r, runId){
+  ledger.push({ts:new Date().toISOString(), run:runId, provider:p.name, role, cand, pt:r.pt, ct:r.ct, cost:r.cost});
+  LS.set("ledger", ledger); renderBudget();
+}
+
+async function evaluate(){
+  const task = draft.task.trim();
+  const cands = draft.cands.map(c => ({label:c.label.trim(), code:c.code})).filter(c => c.code.trim());
+  if (!task) return alert("Escribe la tarea.");
+  if (!cands.length) return alert("Pega el código de al menos un candidato.");
+  const labels = cands.map(c=>c.label);
+  if (labels.some(l=>!l) || new Set(labels).size !== labels.length) return alert("Cada candidato necesita un nombre distinto.");
+
+  const runId = new Date().toISOString().replace(/[-:T]/g,"").slice(0,14) + "-" + Math.random().toString(16).slice(2,6);
+  const mode = draft.auditMode;
+  $("#progress").classList.remove("hidden"); $("#log").textContent = ""; $("#result").innerHTML = "";
+  const btn = $("#run"); btn.disabled = true; btn.textContent = "Evaluando…";
+  let spent = 0; const notes = [];
+  const results = cands.map(c => ({...c, code:c.code.slice(0, cfg.maxChars), truncated:c.code.length>cfg.maxChars, reviews:[]}));
+  try {
+    // 1) Revisores
+    const reviewers = cfg.reviewers.map(provById).filter(p => p && p.model);
+    if (!reviewers.length) notes.push("No hay revisor configurado: se pasa directo al auditor.");
+    await Promise.all(results.flatMap(r => reviewers.map(async p => {
+      const prompt = `## Tarea\n${task}\n\n## Candidato: ${r.label}\n${r.code}${r.truncated?"\n[TRUNCADO]":""}\n`;
+      const est = cost(p, (REVIEWER_SYSTEM+prompt).length/4, p.maxTokens);
+      if (est > 0 && remaining() < est){ notes.push(`Revisor ${p.name} omitido en ${r.label}: presupuesto insuficiente.`); return; }
+      log(`→ ${p.name} revisando ${r.label}…`);
+      try {
+        const res = await chat(p, REVIEWER_SYSTEM, prompt);
+        spent += res.cost; record(p, "revisor", r.label, res, runId);
+        const d = extractJSON(res.text), sc = {};
+        Object.keys(CRITERIA).forEach(k => { if (d.scores && k in d.scores) sc[k] = clamp(d.scores[k]); });
+        r.reviews.push({provider:p.name, scores:sc, score:reviewScore(sc), critical:(d.critical_issues||[]).map(String).filter(x=>x.trim()), issues:(d.issues||[]).map(String), summary:String(d.summary||""), cost:res.cost});
+        log(`✓ ${p.name} → ${r.label}: ${reviewScore(sc) ?? "sin puntaje"}`);
+      } catch(e){ r.reviews.push({provider:p.name, error:e.message}); log(`✗ ${e.message}`); notes.push(e.message); }
+    })));
+
+    results.forEach(r => {
+      const v = r.reviews.map(x=>x.score).filter(x=>x!=null);
+      r.score = v.length ? Math.round(mean(v)*100)/100 : null;
+      r.spread = v.length>1 ? Math.max(...v)-Math.min(...v) : 0;
+      r.critical = r.reviews.flatMap(x=>x.critical||[]);
+    });
+    const ranking = [...results].sort((a,b)=>(b.score??-1)-(a.score??-1));
+    const best = ranking[0];
+
+    // 2) ¿Escalar?
+    const reasons = [];
+    if (mode==="always") reasons.push("auditoría forzada");
+    if (best.score == null) reasons.push("ningún revisor dio una evaluación válida");
+    else if (best.score < cfg.threshold) reasons.push(`mejor puntaje ${best.score} < umbral ${cfg.threshold}`);
+    if (ranking.length>1 && best.score!=null && ranking[1].score!=null && best.score - ranking[1].score < cfg.tieMargin)
+      reasons.push(`empate técnico entre ${best.label} y ${ranking[1].label}`);
+    if (cfg.escCrit && best.critical.length) reasons.push(`el revisor marcó problemas críticos en ${best.label}`);
+    if (results.some(r=>r.spread>=2.5)) reasons.push("los revisores no coinciden entre sí");
+
+    // 3) Auditor
+    let audit = null, skipped = null;
+    if (reasons.length){
+      const p = provById(cfg.auditor);
+      if (mode==="never") skipped = "auditor desactivado";
+      else if (!p || !p.model) skipped = "no hay auditor configurado";
+      else {
+        const prompt = `## Tarea\n${task}\n` + results.map(r => `\n## Candidato: ${r.label}\nPuntaje revisor: ${r.score ?? "—"}\nRevisor dijo: ${r.reviews.map(x=>x.summary).filter(Boolean).join(" | ") || "(sin revisión)"}\nProblemas críticos según revisor: ${r.critical.join("; ") || "ninguno"}\n### Código\n${r.code}\n`).join("");
+        const est = cost(p, (AUDITOR_SYSTEM+prompt).length/4, p.maxTokens);
+        if (remaining() < est) skipped = `presupuesto insuficiente (estimado $${est.toFixed(4)}, quedan $${remaining().toFixed(4)})`;
+        else {
+          log(`→ escalando a ${p.name} (${reasons.join("; ")})…`);
+          try {
+            const res = await chat(p, AUDITOR_SYSTEM, prompt);
+            spent += res.cost; record(p, "auditor", "*", res, runId);
+            const d = extractJSON(res.text);
+            let w = d.winner; if (w==null || ["","null","none"].includes(String(w).toLowerCase()) || !labels.includes(w)) w = null;
+            const sc = {}; Object.entries(d.scores||{}).forEach(([k,v]) => sc[k]=clamp(v));
+            audit = {provider:p.name, winner:w, confidence:clamp(d.confidence), scores:sc, reasoning:String(d.reasoning||""), fixes:(d.required_fixes||[]).map(String), disagreements:(d.reviewer_disagreements||[]).map(String), cost:res.cost};
+            log(`✓ auditor eligió: ${w ?? "ninguno"}`);
+          } catch(e){ skipped = "el auditor falló: " + e.message; log("✗ "+e.message); }
+        }
+      }
+    }
+
+    // 4) Decisión
+    let decision, winner = null;
+    if (audit){ winner = audit.winner; decision = winner ? "PROMOTED" : "REJECTED"; }
+    else if (reasons.length) decision = "ESCALATION_NEEDED";
+    else { decision = "PROMOTED"; winner = best.label; }
+
+    const run = {id:runId, ts:new Date().toISOString(), task, decision, winner, reasons, skipped, audit, notes, cost:spent,
+      results: results.map(r => ({label:r.label, code:r.code, score:r.score, critical:r.critical, reviews:r.reviews}))};
+    history.unshift(run); history = history.slice(0, 50); LS.set("history", history);
+    $("#result").innerHTML = ""; $("#result").appendChild(renderRun(run));
+    $("#result").scrollIntoView({behavior:"smooth"});
+  } finally { btn.disabled = false; btn.textContent = "Evaluar"; }
+}
+$("#run").onclick = evaluate;
+
+// ---------------- Render de resultado ----------------
+const DEC = {PROMOTED:"✅ Promovido", REJECTED:"❌ Rechazado", ESCALATION_NEEDED:"⚠️ Requiere auditor"};
+function renderRun(run){
+  const d = document.createElement("div"); d.className = "card";
+  const rank = [...run.results].sort((a,b)=>(b.score??-1)-(a.score??-1));
+  d.innerHTML = `<p class="dec ${run.decision}">${DEC[run.decision]}${run.winner?`: ${esc(run.winner)}`:""}</p>
+    <p class="hint">Coste: $${run.cost.toFixed(4)} · ${new Date(run.ts).toLocaleString()}</p>
+    <table><tr><th>#</th><th>Candidato</th><th>Revisor</th>${run.audit?"<th>Auditor</th>":""}</tr>
+    ${rank.map((r,i)=>`<tr><td>${i+1}</td><td>${r.label===run.winner?"🏆 ":""}${esc(r.label)}</td><td><b>${r.score ?? "—"}</b></td>${run.audit?`<td>${run.audit.scores[r.label] ?? "—"}</td>`:""}</tr>`).join("")}</table>
+    ${run.reasons.length?`<details open><summary>Escalamiento</summary><ul>${run.reasons.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>${run.skipped?`<p class="hint"><b>Auditor no ejecutado:</b> ${esc(run.skipped)}</p>`:""}</details>`:""}
+    ${run.audit?`<details open><summary>Veredicto del auditor (${esc(run.audit.provider)}) · confianza ${run.audit.confidence}/10</summary>
+      <p>${esc(run.audit.reasoning)}</p>
+      ${run.audit.fixes.length?`<b>Arreglos antes de usarlo:</b><ul>${run.audit.fixes.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:""}
+      ${run.audit.disagreements.length?`<b>Dónde se equivocó el revisor:</b><ul>${run.audit.disagreements.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:""}</details>`:""}
+    ${run.results.map(r=>`<details><summary>${esc(r.label)} — detalle</summary>
+      ${r.reviews.map(v=> v.error?`<p class="crit">${esc(v.provider)}: ${esc(v.error)}</p>`:
+        `<p><b>${esc(v.provider)}</b> · ${v.score}/10<br><span class="hint">${Object.entries(v.scores).map(([k,s])=>`${NAMES[k]} ${s}`).join(" · ")}</span></p>
+         <p>${esc(v.summary)}</p>
+         <ul>${v.critical.map(x=>`<li class="crit">🔴 ${esc(x)}</li>`).join("")}${v.issues.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`).join("") || "<p class='hint'>Sin revisión.</p>"}
+    </details>`).join("")}
+    ${run.notes.length?`<details><summary>Notas</summary><ul>${run.notes.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></details>`:""}
+    <div class="row" style="margin-top:10px;flex-wrap:wrap">
+      ${run.winner?`<button class="btn sm" data-a="copy">Copiar código ganador</button>`:""}
+      <button class="btn sm" data-a="share">Compartir informe</button>
+      <button class="btn sm" data-a="dl">Descargar .md</button>
+    </div>`;
+  d.querySelectorAll("[data-a]").forEach(b => b.onclick = async () => {
+    const md = toMarkdown(run);
+    if (b.dataset.a==="copy"){ await copy(run.results.find(r=>r.label===run.winner).code); b.textContent="¡Copiado!"; }
+    if (b.dataset.a==="dl") download(`arbiter-${run.id}.md`, md);
+    if (b.dataset.a==="share"){ if (navigator.share) navigator.share({title:"code-arbiter", text:md}).catch(()=>{}); else { await copy(md); b.textContent="Informe copiado"; } }
+  });
+  return d;
+}
+async function copy(t){ try { await navigator.clipboard.writeText(t); } catch { const a=document.createElement("textarea"); a.value=t; document.body.appendChild(a); a.select(); document.execCommand("copy"); a.remove(); } }
+function download(name, text){ const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([text],{type:"text/markdown"})); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000); }
+function toMarkdown(run){
+  const L = [`# code-arbiter · ${run.id}`, "", `**Decisión:** ${DEC[run.decision]}${run.winner?` → \`${run.winner}\``:""}`, `**Coste:** $${run.cost.toFixed(4)}`, "", "## Tarea", run.task, "", "## Ranking", "", "| Candidato | Revisor | Auditor |", "|---|---|---|"];
+  run.results.forEach(r => L.push(`| ${r.label} | ${r.score ?? "—"} | ${run.audit?.scores[r.label] ?? "—"} |`));
+  if (run.reasons.length) L.push("", "## Escalamiento", ...run.reasons.map(x=>"- "+x), run.skipped?`\nAuditor no ejecutado: ${run.skipped}`:"");
+  if (run.audit) L.push("", `## Auditor (${run.audit.provider})`, run.audit.reasoning, ...(run.audit.fixes.length?["", "**Arreglos:**", ...run.audit.fixes.map(x=>"- "+x)]:[]));
+  run.results.forEach(r => { L.push("", `## ${r.label}`); r.reviews.forEach(v => { if (v.error) return L.push(`- ${v.provider}: error ${v.error}`); L.push(`**${v.provider}** ${v.score}/10 — ${v.summary}`, ...v.critical.map(x=>"- 🔴 "+x), ...v.issues.map(x=>"- "+x)); }); });
+  if (run.winner) L.push("", "## Código ganador", "```", run.results.find(r=>r.label===run.winner).code, "```");
+  return L.join("\n");
+}
+
+// ---------------- Historial ----------------
+function renderHistory(){
+  const box = $("#histList"); box.innerHTML = "";
+  if (!history.length){ box.innerHTML = `<div class="card"><p class="hint">Todavía no hay evaluaciones.</p></div>`; return; }
+  history.forEach((run, i) => {
+    const d = document.createElement("div"); d.className="card";
+    d.innerHTML = `<div class="hist"><div><b class="${run.decision}">${DEC[run.decision]}</b>${run.winner?` · ${esc(run.winner)}`:""}<br><span class="hint">${new Date(run.ts).toLocaleString()} · $${run.cost.toFixed(4)}</span><br><span class="hint">${esc(run.task.slice(0,80))}</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px"><button class="btn sm">Ver</button><button class="btn sm dan">Borrar</button></div></div><div class="body"></div>`;
+    const [ver, del] = d.querySelectorAll("button"), body = d.querySelector(".body");
+    ver.onclick = () => { if (body.firstChild) { body.innerHTML=""; ver.textContent="Ver"; } else { body.appendChild(renderRun(run)); ver.textContent="Ocultar"; } };
+    del.onclick = () => { if (confirm("¿Borrar esta evaluación?")) { history.splice(i,1); LS.set("history",history); renderHistory(); } };
+    box.appendChild(d);
+  });
+}
+
+// ---------------- Ajustes ----------------
+function renderCfg(){
+  const box = $("#provList"); box.innerHTML = "";
+  cfg.providers.forEach((p,i) => {
+    const d = document.createElement("details"); d.open = !p.model;
+    d.innerHTML = `<summary>${esc(p.name)} ${p.model?`<span class="hint">· ${esc(p.model)}</span>`:`<span class="hint">· sin configurar</span>`}</summary>
+      <label>Nombre</label><input data-k="name" value="${esc(p.name)}">
+      <label>Tipo de API</label><select data-k="type"><option value="openai">Compatible con OpenAI</option><option value="anthropic">Anthropic (Claude)</option></select>
+      <label>URL base</label><input data-k="baseUrl" value="${esc(p.baseUrl)}" placeholder="https://…/v1" inputmode="url" autocapitalize="off">
+      <label>Modelo</label><input data-k="model" value="${esc(p.model)}" placeholder="id exacto del modelo" autocapitalize="off">
+      <label>Clave API</label><input data-k="key" type="password" value="${esc(p.key)}" autocomplete="off" autocapitalize="off">
+      <div class="grid2"><div><label>USD / M tokens entrada</label><input data-k="inPrice" type="number" step="0.01" value="${p.inPrice}"></div>
+      <div><label>USD / M tokens salida</label><input data-k="outPrice" type="number" step="0.01" value="${p.outPrice}"></div></div>
+      <label>Máx. tokens de respuesta</label><input data-k="maxTokens" type="number" value="${p.maxTokens}">
+      <p class="hint">Pon el precio real; con 0 el presupuesto no lo frena. Suscripción plana = 0.</p>
+      <button class="btn sm dan" style="margin-top:8px">Eliminar proveedor</button>`;
+    d.querySelector("[data-k=type]").value = p.type;
+    d.querySelectorAll("[data-k]").forEach(inp => inp.onchange = () => {
+      const k = inp.dataset.k; p[k] = ["inPrice","outPrice","maxTokens"].includes(k) ? +inp.value : inp.value.trim();
+      if (k==="type" && p.type==="anthropic" && !p.baseUrl) p.baseUrl = "https://api.anthropic.com/v1";
+      saveCfg(); renderRoles();
+      if (k==="name"||k==="model") d.querySelector("summary").innerHTML = `${esc(p.name)} <span class="hint">· ${esc(p.model||"sin configurar")}</span>`;
+    });
+    d.querySelector(".dan").onclick = () => { if (!confirm(`¿Eliminar ${p.name}?`)) return; cfg.providers.splice(i,1); cfg.reviewers = cfg.reviewers.filter(x=>x!==p.id); if (cfg.auditor===p.id) cfg.auditor=""; saveCfg(); renderCfg(); };
+    box.appendChild(d);
+  });
+  renderRoles();
+  $("#threshold").value = cfg.threshold; $("#tieMargin").value = cfg.tieMargin; $("#budget").value = cfg.budget; $("#maxChars").value = cfg.maxChars; $("#escCrit").checked = cfg.escCrit;
+}
+function renderRoles(){
+  const rc = $("#revChecks"); rc.innerHTML = "";
+  cfg.providers.forEach(p => {
+    const l = document.createElement("div"); l.className="check";
+    l.innerHTML = `<input type="checkbox" id="rv-${p.id}" ${cfg.reviewers.includes(p.id)?"checked":""}><label for="rv-${p.id}" style="margin:0">${esc(p.name)}</label>`;
+    l.querySelector("input").onchange = e => { cfg.reviewers = e.target.checked ? [...cfg.reviewers, p.id] : cfg.reviewers.filter(x=>x!==p.id); saveCfg(); };
+    rc.appendChild(l);
+  });
+  const s = $("#auditorSel");
+  s.innerHTML = `<option value="">(ninguno)</option>` + cfg.providers.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join("");
+  s.value = cfg.auditor || "";
+}
+$("#auditorSel").onchange = e => { cfg.auditor = e.target.value; saveCfg(); };
+$("#addProv").onclick = () => { cfg.providers.push({id:"p"+Date.now(), name:"nuevo", type:"openai", baseUrl:"", model:"", key:"", inPrice:0, outPrice:0, maxTokens:4096}); saveCfg(); renderCfg(); };
+[["threshold",+1],["tieMargin",+1],["budget",+1],["maxChars",+1]].forEach(([id]) => $("#"+id).onchange = e => { cfg[id] = +e.target.value; saveCfg(); });
+$("#escCrit").onchange = e => { cfg.escCrit = e.target.checked; saveCfg(); };
+$("#exportCfg").onclick = () => download("arbiter-ajustes.json", JSON.stringify({...cfg, providers: cfg.providers.map(p=>({...p, key:""}))}, null, 2));
+$("#importCfg").onclick = () => {
+  const f = document.createElement("input"); f.type="file"; f.accept=".json,application/json";
+  f.onchange = async () => { try { const n = JSON.parse(await f.files[0].text()); const keys = Object.fromEntries(cfg.providers.map(p=>[p.id,p.key]));
+    n.providers.forEach(p => { if (!p.key && keys[p.id]) p.key = keys[p.id]; }); cfg = Object.assign({}, DEFAULT_CFG, n); saveCfg(); renderCfg(); alert("Ajustes importados."); } catch(e){ alert("Archivo inválido: "+e.message); } };
+  f.click();
+};
+$("#resetSpend").onclick = () => { if (confirm("¿Borrar el registro de gasto?")) { ledger = []; LS.set("ledger", ledger); renderBudget(); } };
+
+// ---------------- Inicio ----------------
+$("#task").value = draft.task; $("#auditMode").value = draft.auditMode || "auto";
+renderCands(); renderBudget(); renderEvalWarn();
+</script>
+</body>
+</html>

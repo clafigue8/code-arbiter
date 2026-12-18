@@ -11,7 +11,19 @@ candidatos ──► 1. checks deterministas ──► 2. revisor barato ──�
                  COSTE 0                      Qwen local…           y hay presupuesto
 ```
 
-## Instalación
+## 📱 Versión web (celular)
+
+**https://clafigue8.github.io/code-arbiter/**
+
+Abre la página, configura tus modelos en **Ajustes**, pega la tarea y el código de cada candidato
+y toca **Evaluar**. Las claves y el historial se guardan solo en tu navegador.
+La versión web no ejecuta tests (el navegador no corre Python): solo hace la revisión con IA y el
+escalamiento al auditor. Para los tests usa la CLI de abajo.
+
+Algunos proveedores no permiten llamadas desde el navegador (CORS). OpenRouter y Anthropic sí.
+Un modelo local (`localhost`) no es alcanzable desde el celular.
+
+## Instalación (CLI)
 
 ```bash
 git clone https://github.com/clafigue8/code-arbiter && cd code-arbiter
